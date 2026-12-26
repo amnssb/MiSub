@@ -194,12 +194,73 @@ function mergeSubscriptionUserInfo(context, subscriptions) {
     );
 }
 
-function buildUserInfoHeaderFromSubscriptions(context, subscriptions, profileExpiresAt = '') {
-    const totalUserInfo = mergeSubscriptionUserInfo(context, subscriptions);
+export const SUBSCRIPTION_NO_CACHE_HEADERS = Object.freeze({
+    'Cache-Control': 'private, no-store, no-cache, must-revalidate',
+    'CDN-Cache-Control': 'no-store',
+    'Cloudflare-CDN-Cache-Control': 'no-store',
+    'X-Robots-Tag': 'noindex, nofollow, noarchive',
+});
+
+const VIRTUAL_UNLIMITED_TOTAL_BYTES = 100 * 1024 * 1024 * 1024 * 1024; // 100 TiB
+
+export function buildUserInfoHeaderFromSubscriptions(
+    context,
+    subscriptions,
+    profileExpiresAt = '',
+    strategyOverride = ''
+) {
+    const rawStrategy =
+        strategyOverride ||
+        context?.currentProfileUserInfoStrategy ||
+        context?.config?.defaultUserInfoStrategy ||
+        'sum';
+    const strategy = String(rawStrategy || 'sum').trim().toLowerCase();
+
+    if (strategy === 'none' || strategy === 'off' || strategy === 'hide') {
+        return null;
+    }
 
     const profileExpireTimestamp = profileExpiresAt
         ? Math.floor(new Date(profileExpiresAt).getTime() / 1000)
         : 0;
+
+    if (strategy === 'unlimited' || strategy === 'virtual_unlimited') {
+        const merged = mergeSubscriptionUserInfo(context, subscriptions);
+        const fallbackExpire = Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60;
+        const effectiveExpire =
+            profileExpireTimestamp > 0
+                ? profileExpireTimestamp
+                : isFinite(merged.expire) && merged.expire > 0
+                  ? merged.expire
+                  : fallbackExpire;
+        return `upload=0; download=0; total=${VIRTUAL_UNLIMITED_TOTAL_BYTES}; expire=${effectiveExpire}`;
+    }
+
+    if (strategy === 'primary' || strategy === 'first') {
+        const primarySub = (Array.isArray(subscriptions) ? subscriptions : []).find((sub) => {
+            if (!sub?.enabled || sub?.excludeTraffic) return false;
+            const info = getCurrentRequestUserInfo(context, sub);
+            return Boolean(info && Number(info.total) > 0);
+        });
+        if (!primarySub) return null;
+        const primaryInfo = getCurrentRequestUserInfo(context, primarySub);
+        const safePrimary = {
+            upload: isFinite(primaryInfo?.upload) ? primaryInfo.upload : 0,
+            download: isFinite(primaryInfo?.download) ? primaryInfo.download : 0,
+            total: isFinite(primaryInfo?.total) ? primaryInfo.total : 0,
+            expire:
+                profileExpireTimestamp > 0
+                    ? profileExpireTimestamp
+                    : isFinite(primaryInfo?.expire)
+                      ? primaryInfo.expire
+                      : 0,
+        };
+        return safePrimary.total > 0
+            ? `upload=${safePrimary.upload}; download=${safePrimary.download}; total=${safePrimary.total}; expire=${safePrimary.expire}`
+            : null;
+    }
+
+    const totalUserInfo = mergeSubscriptionUserInfo(context, subscriptions);
     const safeUserInfo = {
         upload: isFinite(totalUserInfo.upload) ? totalUserInfo.upload : 0,
         download: isFinite(totalUserInfo.download) ? totalUserInfo.download : 0,
@@ -215,6 +276,32 @@ function buildUserInfoHeaderFromSubscriptions(context, subscriptions, profileExp
     return safeUserInfo.total > 0
         ? `upload=${safeUserInfo.upload}; download=${safeUserInfo.download}; total=${safeUserInfo.total}; expire=${safeUserInfo.expire}`
         : null;
+}
+
+/**
+ * Resolve safe URL query `?tpl=` / `?template=` override without allowing arbitrary remote URLs (SSRF prevention).
+ */
+export function resolveUrlTemplateOverride(rawTpl) {
+    const cleaned = typeof rawTpl === 'string' ? rawTpl.trim() : '';
+    if (!cleaned) return null;
+
+    if (cleaned.startsWith('builtin:')) {
+        const builtinId = cleaned.slice('builtin:'.length).trim();
+        if (builtinId && getBuiltinTemplate(builtinId)) {
+            return { kind: 'builtin', value: builtinId };
+        }
+        return null;
+    }
+
+    if (getBuiltinTemplate(cleaned)) {
+        return { kind: 'builtin', value: cleaned };
+    }
+
+    if (/^custom:[a-zA-Z0-9_-]{1,64}$/.test(cleaned)) {
+        return { kind: 'custom', value: cleaned.slice('custom:'.length) };
+    }
+
+    return null;
 }
 
 // [RFC 6266 / RFC 5987] Standardized Content-Disposition
@@ -971,7 +1058,22 @@ export async function handleMisubRequest(context) {
               globalTemplateUrl
           )
         : globalTemplateUrl;
-    const templateSource = resolveTemplateSource(templateUrl);
+    let templateSource = resolveTemplateSource(templateUrl);
+
+    // [强力魔改] 支持通过 URL Query `?tpl=` 动态切换白名单内置模板或本地 custom: 模板（零 SSRF 风险）
+    const urlTplOverride = resolveUrlTemplateOverride(
+        url.searchParams.get('tpl') || url.searchParams.get('template')
+    );
+    if (urlTplOverride) {
+        templateSource = urlTplOverride;
+        useBuiltin = true;
+        isExternalMode = false;
+    }
+
+    // [强力魔改] 支持订阅组级或 URL `?userinfo=` 动态流量头合成策略
+    const urlUserInfoOverride = (url.searchParams.get('userinfo') || '').trim().toLowerCase();
+    context.currentProfileUserInfoStrategy =
+        urlUserInfoOverride || currentProfile?.userInfoStrategy || '';
 
     // [逻辑统一] 规则等级：URL 参数 > 订阅组设置 > 全局设置 > 默认值 (std)
     // [重要变更] 如果使用了远程自定义配置 (templateSource.kind === 'remote')，则完全禁用内置等级 (强制为 none)
@@ -1308,7 +1410,7 @@ export async function handleMisubRequest(context) {
         );
         const nodeHeaders = {
             'Content-Type': 'text/plain; charset=utf-8',
-            'Cache-Control': 'no-store, no-cache',
+            ...SUBSCRIPTION_NO_CACHE_HEADERS,
             'X-MiSub-Mode': 'node-export-plain',
         };
         if (userInfoHeader) {
@@ -1399,7 +1501,7 @@ export async function handleMisubRequest(context) {
                 if (rendered.headers?.['X-MiSub-Template-Mode'] === 'clash-yaml-profile') {
                     const responseHeaders = new Headers({
                         'Content-Type': rendered.contentType || 'application/x-yaml; charset=utf-8',
-                        'Cache-Control': 'no-store, no-cache',
+                        ...SUBSCRIPTION_NO_CACHE_HEADERS,
                         'X-MiSub-Mode': 'local-clash-yaml-profile-template',
                     });
                     if (userInfoHeader) {
@@ -1490,7 +1592,7 @@ export async function handleMisubRequest(context) {
             status: 302,
             headers: {
                 Location: externalUrl.toString(),
-                'Cache-Control': 'no-store, no-cache',
+                ...SUBSCRIPTION_NO_CACHE_HEADERS,
                 'X-MiSub-Mode': 'external-redirect-v2',
                 ...(templateSource.kind === 'builtin'
                     ? { 'X-MiSub-Template-Warning': 'external-engine-ignores-builtin-template' }
@@ -1514,7 +1616,7 @@ export async function handleMisubRequest(context) {
         const headers = {
             'Content-Disposition': buildContentDispositionHeader(subName),
             'Content-Type': 'text/plain; charset=utf-8',
-            'Cache-Control': 'no-store, no-cache',
+            ...SUBSCRIPTION_NO_CACHE_HEADERS,
         };
         if (userInfoHeader) {
             headers['Subscription-Userinfo'] = userInfoHeader;
@@ -1640,7 +1742,7 @@ export async function handleMisubRequest(context) {
             const responseHeaders = new Headers({
                 'Content-Disposition': buildContentDispositionHeader(subName),
                 'Content-Type': contentType || 'text/plain; charset=utf-8',
-                'Cache-Control': 'no-store, no-cache',
+                ...SUBSCRIPTION_NO_CACHE_HEADERS,
                 'X-MiSub-Mode': `builtin-${targetFormat}`,
             });
 
@@ -1689,7 +1791,7 @@ export async function handleMisubRequest(context) {
     const base64Headers = {
         'Content-Disposition': buildContentDispositionHeader(subName),
         'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'no-store, no-cache',
+        ...SUBSCRIPTION_NO_CACHE_HEADERS,
     };
     const userInfoHeader = buildUserInfoHeaderFromSubscriptions(
         context,

@@ -7,7 +7,7 @@
     });
     import Input from '../../ui/Input.vue';
     import Switch from '../../ui/Switch.vue';
-    import { ref, watch } from 'vue';
+    import { computed, ref, watch } from 'vue';
     import { fetchNodeCount } from '../../../lib/api.js';
     import { useToastStore } from '../../../stores/toast.js';
     import { useI18n } from '../../../i18n/index.js';
@@ -19,12 +19,23 @@
     const useFetchProxy = ref(false);
     const isTestingProxy = ref(false);
 
+    const fetchProxyModeModel = computed({
+        get: () => props.editingSubscription?.fetchProxyMode || 'global',
+        set: (val) => {
+            if (!props.editingSubscription) return;
+            props.editingSubscription.fetchProxyMode = val;
+        },
+    });
+
     // 当弹窗传入新订阅信息时，初始化开关状态
     watch(
         () => props.editingSubscription,
         (newSub) => {
             if (newSub) {
                 useFetchProxy.value = !!newSub.fetchProxy;
+                if (!newSub.fetchProxyMode) {
+                    newSub.fetchProxyMode = 'global';
+                }
             }
         },
         { immediate: true }
@@ -88,8 +99,27 @@
         />
     </div>
 
-    <!-- 专属拉取代理 -->
-    <div class="pt-2 border-t border-gray-100 dark:border-gray-700">
+    <!-- 防封回源穿透模式与专属拉取代理 -->
+    <div class="pt-2 border-t border-gray-100 dark:border-gray-700 space-y-3">
+        <div>
+            <label
+                for="sub-edit-proxy-mode"
+                class="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1"
+            >
+                {{ t('subscriptions.fetchProxyModeLabel') }}
+            </label>
+            <select
+                id="sub-edit-proxy-mode"
+                v-model="fetchProxyModeModel"
+                class="block w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 misub-radius-md text-sm dark:text-white"
+            >
+                <option value="global">{{ t('subscriptions.fetchProxyModeGlobal') }}</option>
+                <option value="auto">{{ t('subscriptions.fetchProxyModeAuto') }}</option>
+                <option value="force">{{ t('subscriptions.fetchProxyModeForce') }}</option>
+                <option value="direct">{{ t('subscriptions.fetchProxyModeDirect') }}</option>
+            </select>
+        </div>
+
         <div class="flex items-center justify-between mb-2">
             <div>
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-200">{{

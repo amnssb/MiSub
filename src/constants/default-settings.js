@@ -19,6 +19,11 @@ export const DEFAULT_SETTINGS = {
     enableAccessLog: false,
     accessLogPersistenceMode: 'light',
     mergeExpireStrategy: 'max',
+    defaultUserInfoStrategy: 'sum',
+    globalFetchProxy: '',
+    globalFetchProxyToken: '',
+    globalFetchProxyMode: 'auto',
+    enableAutoUaFallback: false,
     NotifyThresholdDays: 3,
     NotifyThresholdPercent: 90,
     enableTrafficNode: false,
@@ -184,6 +189,7 @@ export const DEFAULT_NODE_FORM = {
     url: '',
     enabled: true,
     fetchProxy: '',
+    fetchProxyMode: 'global',
 };
 
 export const DEFAULT_PROFILE_FORM = {
@@ -192,6 +198,7 @@ export const DEFAULT_PROFILE_FORM = {
     transformConfigMode: 'global',
     transformConfig: '',
     ruleLevel: '', // 为空表示跟随全局配置
+    userInfoStrategy: '', // 为空表示跟随全局配置 ('sum' | 'primary' | 'unlimited' | 'none')
     subscriptions: [],
     manualNodes: [],
     enabled: true,

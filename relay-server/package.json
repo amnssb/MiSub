@@ -1,0 +1,13 @@
+{
+  "name": "misub-relay-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zero-dependency non-Cloudflare fetch relay gateway for MiSub-CF anti-403 fallback",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  }
+}

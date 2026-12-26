@@ -20,6 +20,7 @@ export function useSubscriptionForms({ addSubscription, updateSubscription }) {
             exclude: '',
             customUserAgent: '',
             fetchProxy: '',
+            fetchProxyMode: 'global',
             enableNodeCache: false,
             plusAsSpace: false,
             excludeTraffic: false,

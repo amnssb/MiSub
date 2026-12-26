@@ -43,6 +43,12 @@ export const DEFAULT_SETTINGS = {
     enableEnhancedLogging: true, // 启用增强日志
     maxSubscriptionConcurrency: 3, // 最大订阅并发数
     defaultUserAgent: 'clash-meta/2.5.0', // 默认User-Agent
+    // 强力魔改：全局 CF 防封回源穿透与多机场流量合成策略
+    globalFetchProxy: '',
+    globalFetchProxyToken: '',
+    globalFetchProxyMode: 'auto', // 'off' | 'auto' | 'force'
+    enableAutoUaFallback: false,
+    defaultUserInfoStrategy: 'sum', // 'sum' | 'primary' | 'unlimited' | 'none'
     defaultPrefixSettings: {
         enableManualNodes: true,
         enableSubscriptions: true,

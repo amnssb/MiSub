@@ -5,7 +5,7 @@
 
 import { parseNodeList } from '../modules/utils/node-parser.js';
 import { getProcessedUserAgent } from '../utils/format-utils.js';
-import { buildFetchProxyUrl } from '../utils/fetch-proxy-utils.js';
+import { executeSmartSubscriptionFetch } from '../utils/fetch-proxy-utils.js';
 import {
     prependNodeName,
     addFlagEmoji,
@@ -814,61 +814,59 @@ export async function generateCombinedNodeList(
             const customUserAgent =
                 typeof sub.customUserAgent === 'string' ? sub.customUserAgent.trim() : '';
             const processedUserAgent = customUserAgent || getProcessedUserAgent(userAgent, sub.url);
-            const requestHeaders = { 'User-Agent': processedUserAgent };
 
-            // [Fetch Proxy] 获取单点订阅专属拉取代理前缀
+            // [Fetch Proxy] 校验上游订阅地址并构建直连 URL（含可选防强缓存时间戳）
             assertPublicNetworkUrl(sub.url);
-            let requestUrl = sub.url;
+            let directRequestUrl = sub.url;
 
-            // 只有开启保护性缓存节点时才加时间戳绕过强缓存 (如 Cloudflare Edge Cache)
             if (cacheEnabled) {
                 try {
-                    const parsedUrl = new URL(requestUrl);
+                    const parsedUrl = new URL(directRequestUrl);
                     parsedUrl.searchParams.set('_t', Date.now().toString());
-                    requestUrl = parsedUrl.toString();
+                    directRequestUrl = parsedUrl.toString();
                 } catch (e) {
-                    requestUrl += (requestUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
+                    directRequestUrl +=
+                        (directRequestUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
                 }
             }
 
-            if (sub.fetchProxy && typeof sub.fetchProxy === 'string' && sub.fetchProxy.trim()) {
-                requestUrl = buildFetchProxyUrl(sub.fetchProxy, sub.url, processedUserAgent);
-            }
-            requestUrl = assertPublicNetworkUrl(requestUrl).toString();
+            const { response, nodes: fallbackParsedObjects } = await executeSmartSubscriptionFetch({
+                targetUrl: sub.url,
+                directUrl: directRequestUrl,
+                primaryUa: processedUserAgent,
+                sub,
+                config,
+                doFetch: (reqUrl, headers) =>
+                    fetchWithRetry(assertPublicNetworkUrl(reqUrl).toString(), {
+                        headers,
+                        redirect: 'follow',
+                        ...(skipCertVerify
+                            ? {
+                                  cf: {
+                                      insecureSkipVerify: true,
+                                      allowUntrusted: true,
+                                      validateCertificate: false,
+                                  },
+                              }
+                            : {}),
+                    }),
+                extractNodes: async (buffer) => {
+                    let text = new TextDecoder('utf-8').decode(buffer);
+                    text = await decodeBase64Content(text);
+                    const parsedObjects = parseNodeList(text);
+                    if (parsedObjects.length > 0) return parsedObjects;
 
-            const response = await fetchWithRetry(requestUrl, {
-                headers: requestHeaders,
-                redirect: 'follow',
-                ...(skipCertVerify
-                    ? {
-                          cf: {
-                              insecureSkipVerify: true,
-                              allowUntrusted: true,
-                              validateCertificate: false,
-                          },
-                      }
-                    : {}),
+                    const fallbackText = await decodeBase64Content(
+                        encodeArrayBufferToBase64(buffer)
+                    );
+                    const fallbackNodes = parseNodeList(fallbackText);
+                    return fallbackNodes.length > 0 ? fallbackNodes : parsedObjects;
+                },
             });
 
             if (!response.ok) {
                 recordEmptyRuntimeInfo();
                 return serveFromCache();
-            }
-            const buffer = await response.arrayBuffer();
-            let text = new TextDecoder('utf-8').decode(buffer);
-
-            text = await decodeBase64Content(text);
-
-            // 使用统一的 node-parser 解析，确保与预览一致的过滤规则 (UUID校验, Hysteria1过滤, SS加密校验等)
-            const parsedObjects = parseNodeList(text);
-
-            let fallbackParsedObjects = parsedObjects;
-            if (parsedObjects.length === 0) {
-                const fallbackText = await decodeBase64Content(encodeArrayBufferToBase64(buffer));
-                const fallbackNodes = parseNodeList(fallbackText);
-                if (fallbackNodes.length > 0) {
-                    fallbackParsedObjects = fallbackNodes;
-                }
             }
 
             let validNodes = fallbackParsedObjects.map((node) => node.url);

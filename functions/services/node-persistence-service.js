@@ -10,7 +10,7 @@
 
 import { StorageFactory, SettingsCache, ensureD1Schema } from '../storage-adapter.js';
 import { fetchWithRetry } from './fetch-utils.js';
-import { buildFetchProxyUrl } from '../utils/fetch-proxy-utils.js';
+import { executeSmartSubscriptionFetch } from '../utils/fetch-proxy-utils.js';
 import { getProcessedUserAgent } from '../utils/format-utils.js';
 import { assertPublicNetworkUrl } from '../modules/security-utils.js';
 import { parseNodeList } from '../modules/utils/node-parser.js';
@@ -82,6 +82,11 @@ export function buildNodeConfigFingerprint(sub = {}) {
     // 保持原有结构：否则升级后存量快照的指纹全部对不上，会被整体重新拉取。
     const include = typeof sub.include === 'string' ? sub.include.trim() : '';
     if (include) config.include = include;
+    const fetchProxyMode =
+        typeof sub.fetchProxyMode === 'string' ? sub.fetchProxyMode.trim().toLowerCase() : '';
+    if (fetchProxyMode && fetchProxyMode !== 'global') {
+        config.fetchProxyMode = fetchProxyMode;
+    }
     return hashString(JSON.stringify(config));
 }
 
@@ -114,40 +119,47 @@ function parseUserInfoHeader(header) {
     return Object.keys(info).length > 0 ? info : null;
 }
 
-async function fetchRawNodesForSubscription(sub = {}) {
+async function fetchRawNodesForSubscription(sub = {}, settings = {}) {
     const userAgent =
         (typeof sub.customUserAgent === 'string' && sub.customUserAgent.trim()) ||
         getProcessedUserAgent('MiSub-Node-Persistence/1.0', sub.url);
-    let requestUrl = String(sub.url || '').trim();
-    if (!/^https?:\/\//i.test(requestUrl)) {
+    const rawUrl = String(sub.url || '').trim();
+    if (!/^https?:\/\//i.test(rawUrl)) {
         throw new Error('不是 HTTP(S) 订阅地址');
     }
-    if (sub.fetchProxy && String(sub.fetchProxy).trim()) {
-        requestUrl = buildFetchProxyUrl(sub.fetchProxy, requestUrl, userAgent);
-    }
-    requestUrl = assertPublicNetworkUrl(requestUrl).toString();
+    const validatedTargetUrl = assertPublicNetworkUrl(rawUrl).toString();
 
-    const response = await fetchWithRetry(
-        requestUrl,
-        {
-            headers: { 'User-Agent': userAgent },
-            redirect: 'follow',
-            signal: AbortSignal.timeout(SNAPSHOT_FETCH_TIMEOUT_MS),
+    const { response, nodes } = await executeSmartSubscriptionFetch({
+        targetUrl: validatedTargetUrl,
+        directUrl: validatedTargetUrl,
+        primaryUa: userAgent,
+        sub,
+        config: settings,
+        doFetch: (reqUrl, headers) =>
+            fetchWithRetry(
+                assertPublicNetworkUrl(reqUrl).toString(),
+                {
+                    headers,
+                    redirect: 'follow',
+                    signal: AbortSignal.timeout(SNAPSHOT_FETCH_TIMEOUT_MS),
+                },
+                { maxRetries: 1 }
+            ),
+        extractNodes: (buffer) => {
+            const text = new TextDecoder('utf-8').decode(buffer);
+            let parsed = parseNodeList(text, { plusAsSpace: Boolean(sub.plusAsSpace) });
+            if (parsed.length === 0) {
+                const base64Fallback = encodeArrayBufferToBase64(buffer);
+                parsed = parseNodeList(base64Fallback, { plusAsSpace: Boolean(sub.plusAsSpace) });
+            }
+            return parsed.map((node) => node?.url).filter(isRealNodeUrl);
         },
-        { maxRetries: 1 }
-    );
+    });
+
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
 
-    const buffer = await response.arrayBuffer();
-    let text = new TextDecoder('utf-8').decode(buffer);
-    let parsed = parseNodeList(text, { plusAsSpace: Boolean(sub.plusAsSpace) });
-    if (parsed.length === 0) {
-        const base64Fallback = encodeArrayBufferToBase64(buffer);
-        parsed = parseNodeList(base64Fallback, { plusAsSpace: Boolean(sub.plusAsSpace) });
-    }
-    const nodes = parsed.map((node) => node?.url).filter(isRealNodeUrl);
     return {
         nodes,
         userInfo: parseUserInfoHeader(response.headers.get('subscription-userinfo')),
@@ -247,11 +259,11 @@ export async function refreshSubscriptionSnapshot(env, sub = {}, { reason = 'acc
         const previousCount = Number(existing?.node_count) || 0;
 
         try {
-            const { nodes: rawNodes, userInfo } = await fetchRawNodesForSubscription(sub);
+            const settings = (await SettingsCache.get(env)) || {};
+            const { nodes: rawNodes, userInfo } = await fetchRawNodesForSubscription(sub, settings);
 
             // 机场订阅是唯一数据来源入口：入库前先按该订阅的设置做算子链 + include/exclude，
             // 库里存的就是用户设置后的结果，而不是原始垃圾节点。
-            const settings = (await SettingsCache.get(env)) || {};
             let nodes = await applySubscriptionTransforms(rawNodes, sub, {
                 userAgent: getProcessedUserAgent('MiSub-Node-Persistence/1.0', sub.url),
                 config: settings,

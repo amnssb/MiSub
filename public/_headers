@@ -2,6 +2,13 @@
     ! Cache-Control
     Cache-Control: no-store, no-cache, must-revalidate
 
+/sub/*
+    ! Cache-Control
+    Cache-Control: private, no-store, no-cache, must-revalidate
+    CDN-Cache-Control: no-store
+    Cloudflare-CDN-Cache-Control: no-store
+    X-Robots-Tag: noindex, nofollow, noarchive
+
 /*
     Cache-Control: no-cache
 

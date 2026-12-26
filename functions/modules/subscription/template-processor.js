@@ -324,8 +324,31 @@ function ensureAiPolicy(model) {
             if (!existingRules.has(key)) aiRules.push(rule);
         })
     );
-    // 保留模板作者已有的精确规则优先级；新服务规则只补缺失项。
-    model.rules = [...model.rules, ...aiRules];
+    // 保留模板作者已有的精确规则优先级；新服务规则只补缺失项，并置于国内直连与 FINAL/MATCH 兜底规则之前。
+    const catchAllIndex = model.rules.findIndex((rule) => {
+        const type = String(rule.type || '').toLowerCase();
+        const value = String(rule.value || '').trim();
+        if (type === 'final' || type === 'match') return true;
+        if ((type === 'geoip' || type === 'geosite') && value.toUpperCase() === 'CN') return true;
+        if (
+            type === 'rule-set' &&
+            /(?:\/|^)(?:chinadomain|chinaip|chinaipv6|chinacompanyip)\.(?:list|yaml|yml|txt|mrs|srs)$/i.test(
+                value
+            )
+        ) {
+            return true;
+        }
+        return false;
+    });
+    if (catchAllIndex === -1) {
+        model.rules = [...model.rules, ...aiRules];
+    } else {
+        model.rules = [
+            ...model.rules.slice(0, catchAllIndex),
+            ...aiRules,
+            ...model.rules.slice(catchAllIndex),
+        ];
+    }
 }
 
 /**

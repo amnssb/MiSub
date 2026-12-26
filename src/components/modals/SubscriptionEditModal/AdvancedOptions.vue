@@ -7,7 +7,9 @@
         '',
         'MiSub',
         'clash-verge/v2.4.3',
+        'clash.meta/v1.19.10',
         'clash.meta',
+        'sing-box/1.11.4',
         'v2rayN/7.23',
         'Shadowrocket/1.9.0',
         'Happ/2.0.0',
@@ -100,7 +102,9 @@
             <option value="">{{ t('subscriptions.defaultUa') }}</option>
             <option value="MiSub">MiSub</option>
             <option value="clash-verge/v2.4.3">Clash Verge</option>
+            <option value="clash.meta/v1.19.10">Mihomo / Clash Meta v1.19</option>
             <option value="clash.meta">Clash Meta</option>
+            <option value="sing-box/1.11.4">Sing-Box 1.11+</option>
             <option value="v2rayN/7.23">v2rayN</option>
             <option value="Shadowrocket/1.9.0">Shadowrocket</option>
             <option value="Happ/2.0.0">Happ</option>

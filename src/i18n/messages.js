@@ -185,6 +185,14 @@ export const messages = {
             ruleStandard: '标准版 Standard',
             ruleFull: '完整版 Full',
             ruleRelay: '链式版 Relay',
+            userInfoStrategyLabel: '多机场流量标头透传策略',
+            userInfoFollowGlobal: '跟随全局策略',
+            userInfoSum: '累加汇总所有启用机场流量 (默认)',
+            userInfoPrimary: '仅透传列表中首个有效主机场流量',
+            userInfoUnlimited: '虚拟 100TB 无限流量 (防客户端停更)',
+            userInfoNone: '不透传流量标头 (隐藏用量)',
+            urlDynamicParamsHint:
+                '提示：客户端链接支持追加 ?tpl=clash_misub_flagship_pro&userinfo=primary 动态覆盖模板与流量策略。',
             nodeNameVisibility: '节点名称与可见性',
             manualPrefixText: '手动节点前缀文本',
             followGlobalEmpty: '留空则跟随全局',
@@ -435,6 +443,11 @@ export const messages = {
             urlLabel: '订阅链接',
             fetchProxyTitle: '使用专属拉取代理 (Fetch Proxy)',
             fetchProxyDesc: '当该机场封锁了 CF IP 时开启',
+            fetchProxyModeLabel: '防封回源穿透模式',
+            fetchProxyModeGlobal: '跟随全局防封网关设置 (推荐)',
+            fetchProxyModeAuto: '智能回退：直连遇 403 / 空节点时自动走代理',
+            fetchProxyModeForce: '强制代理：始终走专属或全局代理回源',
+            fetchProxyModeDirect: '强制直连：仅使用 CF 边缘直连回源',
             proxyRequired: '需要填入代理地址和订阅链接才能测试',
             proxyTestSuccess: '代理连通测试成功！获取到 {count} 个节点',
             proxyTestFailed: '代理测试失败: {message}',
@@ -1248,6 +1261,30 @@ export const messages = {
             ruleTemplatesTitle: '自定义规则模板',
             ruleTemplatesDesc:
                 '管理可复用的本地 .ini 规则模板。保存后可在全局规则来源或订阅组核心配置中选择使用。',
+            fetchRelayTitle: 'CF 防封回源穿透网关 & 流量策略',
+            fetchRelayDesc:
+                '解决上游机场屏蔽 Cloudflare 回源 IP (403/522) 问题，并统一治理多机场流量标头。',
+            fetchRelayActive: '防封网关已就绪',
+            fetchRelayModeLabel: '全局防封回源策略',
+            fetchRelayModeAuto: '智能回退：直连遇 403 / 52x / 空节点时自动走网关 (推荐)',
+            fetchRelayModeForce: '全局强制：所有机场订阅始终通过网关拉取',
+            fetchRelayModeOff: '关闭全局网关 (仅单订阅单独开启)',
+            fetchRelayUrlLabel: '全局 Fetch Relay 网关前缀',
+            fetchRelayUrlPlaceholder: '例如: https://your-relay.vercel.app/api/fetch?url=',
+            fetchRelayTokenLabel: 'Relay 鉴权密钥 (可选)',
+            fetchRelayTokenPlaceholder: '对应网关环境变量 RELAY_TOKEN',
+            fetchRelayShowToken: '显示',
+            fetchRelayHideToken: '隐藏',
+            autoUaFallbackTitle: '直连 403 / 空节点时自动轮换客户端 UA 自愈',
+            autoUaFallbackDesc:
+                '无需外部网关即可绕过仅拦截特定 User-Agent 的轻度风控机场（自动尝试 Clash Meta / v2rayN / Shadowrocket）。',
+            userInfoStrategyTitle: '默认多机场流量标头合成策略',
+            userInfoStrategySum: '多机场累加汇总 (默认)',
+            userInfoStrategyPrimary: '仅显示首个有效主机场',
+            userInfoStrategyUnlimited: '虚拟 100TB 无限流量 (防停更)',
+            userInfoStrategyNone: '隐藏 Subscription-Userinfo 流量头',
+            fetchRelayHint:
+                '提示：项目内置零依赖 relay-server/ 目录，可一键免费部署至 Vercel 或任意 Node/Docker 环境以剥离 CF-Worker 请求头与 CF IP。',
             dnsOverrideTitle: 'DNS 覆写',
             dnsOverrideDesc: '自定义 Clash 订阅生成时的 DNS 配置块',
             dnsOverrideActive: '已启用',
@@ -1570,6 +1607,21 @@ export const messages = {
             builtinMinimal: {
                 name: 'MiSub 内置 极简默认分流',
                 description: 'MiSub 自带的默认极简模板，适合日常通用、新手用户和优先稳定的场景。',
+            },
+            flagshipPro: {
+                name: '🔥 强力魔改 · 全能旗舰 Pro 分流',
+                description:
+                    '零泄密内置旗舰模板：覆盖 AI 全家桶、GitHub 研发加速、流媒体细分、广告净网与多地区自动测速故障自愈（支持 Clash/Sing-box/Surge/Loon/QX）。',
+            },
+            lowLatencyPro: {
+                name: '⚡ 强力魔改 · 专线极速低延迟',
+                description:
+                    '针对多机场聚合与软路由优化的 20ms 低容差极速自动选路预设，规则精悍低内存开销。',
+            },
+            aiDevPro: {
+                name: '🤖 强力魔改 · AI 与研发生产力专版',
+                description:
+                    '独立拆分 Claude/Cursor 与 OpenAI/Gemini 策略组并默认避开香港锁区，强化 GitHub、Docker 与包管理器加速。',
             },
             acl4ssrLite: {
                 name: 'MiSub 内置 ACL4SSR 精简分流',
@@ -2143,6 +2195,14 @@ export const messages = {
             ruleStandard: 'Standard',
             ruleFull: 'Full',
             ruleRelay: 'Relay',
+            userInfoStrategyLabel: 'Multi-source traffic header strategy',
+            userInfoFollowGlobal: 'Follow global strategy',
+            userInfoSum: 'Sum all enabled sources (default)',
+            userInfoPrimary: 'Primary source only (first valid)',
+            userInfoUnlimited: 'Virtual 100TB quota (prevent client pause)',
+            userInfoNone: 'Hide traffic header',
+            urlDynamicParamsHint:
+                'Tip: Append ?tpl=clash_misub_flagship_pro&userinfo=primary to dynamically override template and traffic header mode per client.',
             nodeNameVisibility: 'Node names & visibility',
             manualPrefixText: 'Manual node prefix text',
             followGlobalEmpty: 'Empty = follow global',
@@ -2398,6 +2458,11 @@ export const messages = {
             urlLabel: 'Source URL',
             fetchProxyTitle: 'Fetch proxy',
             fetchProxyDesc: 'Enable when provider blocks CF IPs',
+            fetchProxyModeLabel: 'Anti-block relay mode',
+            fetchProxyModeGlobal: 'Follow global relay policy (recommended)',
+            fetchProxyModeAuto: 'Smart fallback: use relay on 403 or empty nodes',
+            fetchProxyModeForce: 'Force relay: always fetch via proxy',
+            fetchProxyModeDirect: 'Direct only: always connect from CF edge',
             proxyRequired: 'Proxy URL and source URL are required',
             proxyTestSuccess: 'Proxy test passed. Found {count} nodes',
             proxyTestFailed: 'Proxy test failed: {message}',
@@ -3257,6 +3322,30 @@ export const messages = {
             ruleTemplatesTitle: 'Custom rule templates',
             ruleTemplatesDesc:
                 'Manage reusable local .ini rule templates. Saved templates can be selected in global rule sources or profile core config.',
+            fetchRelayTitle: 'Anti-Block Fetch Relay & Traffic Strategy',
+            fetchRelayDesc:
+                'Bypass upstream provider blocks on Cloudflare egress IPs (403/522) and control multi-source traffic headers.',
+            fetchRelayActive: 'Relay Ready',
+            fetchRelayModeLabel: 'Global Fetch Relay Policy',
+            fetchRelayModeAuto: 'Smart fallback on 403 / 52x / empty nodes (recommended)',
+            fetchRelayModeForce: 'Force relay for all remote subscriptions',
+            fetchRelayModeOff: 'Off (per-source configuration only)',
+            fetchRelayUrlLabel: 'Global Fetch Relay URL Prefix',
+            fetchRelayUrlPlaceholder: 'e.g. https://your-relay.vercel.app/api/fetch?url=',
+            fetchRelayTokenLabel: 'Relay Auth Token (optional)',
+            fetchRelayTokenPlaceholder: 'Matches RELAY_TOKEN on relay server',
+            fetchRelayShowToken: 'Show',
+            fetchRelayHideToken: 'Hide',
+            autoUaFallbackTitle: 'Auto rotate client User-Agent on direct 403 or empty response',
+            autoUaFallbackDesc:
+                'Automatically retries with Clash Meta / v2rayN / Shadowrocket UAs before falling back to external relay.',
+            userInfoStrategyTitle: 'Default Multi-Source Traffic Header Strategy',
+            userInfoStrategySum: 'Sum all enabled sources (default)',
+            userInfoStrategyPrimary: 'First valid primary source only',
+            userInfoStrategyUnlimited: 'Virtual 100TB unlimited quota',
+            userInfoStrategyNone: 'Hide Subscription-Userinfo header',
+            fetchRelayHint:
+                'Tip: Deploy the bundled relay-server/ folder to Vercel or Node/Docker to strip CF-Worker headers and Cloudflare IPs.',
             dnsOverrideTitle: 'DNS Override',
             dnsOverrideDesc: 'Customize the DNS block in Clash subscription output',
             dnsOverrideActive: 'Active',
@@ -3602,6 +3691,21 @@ export const messages = {
                 name: 'MiSub Builtin — Minimal Default Routing',
                 description:
                     'MiSub built-in minimal default template, suited to everyday use, beginners and stability-first scenarios.',
+            },
+            flagshipPro: {
+                name: 'Power Mod — Flagship All-in-One Pro Routing',
+                description:
+                    'Zero-leak flagship built-in preset covering AI suites, developer registries, granular streaming, ad-blocking and region auto-failover.',
+            },
+            lowLatencyPro: {
+                name: 'Power Mod — Ultra-Low Latency Dedicated Line',
+                description:
+                    'Tight 20ms tolerance auto-urltest preset optimized for multi-provider aggregation and routers with minimal memory footprint.',
+            },
+            aiDevPro: {
+                name: 'Power Mod — AI & Developer Productivity Edition',
+                description:
+                    'Splits Claude/Cursor and OpenAI/Gemini into dedicated clean-region groups avoiding HK geo-blocks, plus GitHub and registry acceleration.',
             },
             acl4ssrLite: {
                 name: 'MiSub Builtin — ACL4SSR Lite Routing',

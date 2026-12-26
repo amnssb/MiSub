@@ -81,6 +81,7 @@ export function useProfiles(markDirty) {
             transformConfigMode: 'global',
             transformConfig: '',
             ruleLevel: '',
+            userInfoStrategy: '',
             expiresAt: '',
             operators: [], // [New] Initialize operator chain
         };
@@ -100,6 +101,7 @@ export function useProfiles(markDirty) {
             if (!editingProfile.value.ruleLevel && editingProfile.value.clashRuleLevel) {
                 editingProfile.value.ruleLevel = editingProfile.value.clashRuleLevel;
             }
+            editingProfile.value.userInfoStrategy = profile.userInfoStrategy || '';
             editingProfile.value.expiresAt = profile.expiresAt || '';
             if (!Array.isArray(editingProfile.value.operators)) {
                 editingProfile.value.operators = [];

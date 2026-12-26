@@ -121,7 +121,8 @@ export async function handleSingleSubscriptionMode(
         Boolean(subscription?.plusAsSpace),
         subscription?.enableNodeCache === true,
         storageAdapter,
-        subscription
+        subscription,
+        settings
     );
 
     return {

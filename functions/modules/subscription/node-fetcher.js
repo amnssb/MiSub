@@ -1,6 +1,6 @@
 import { parseNodeList } from '../utils/node-parser.js';
 import { fetchWithRetry } from '../../services/fetch-utils.js';
-import { buildFetchProxyUrl } from '../../utils/fetch-proxy-utils.js';
+import { executeSmartSubscriptionFetch } from '../../utils/fetch-proxy-utils.js';
 import {
     readSubscriptionNodeCache,
     buildSubscriptionFilterFingerprint,
@@ -38,7 +38,8 @@ export async function fetchSubscriptionNodes(
     plusAsSpace = false,
     enableNodeCache = false,
     storageAdapter = null,
-    subscription = null
+    subscription = null,
+    settings = null
 ) {
     // 自动检测调试 Token
     const shouldDebug = debug || (url && url.includes('b0b422857bb46aba65da8234c84f38c6'));
@@ -84,29 +85,49 @@ export async function fetchSubscriptionNodes(
         const effectiveUserAgent =
             customUserAgent && customUserAgent.trim() !== '' ? customUserAgent : userAgent;
 
-        // 当配置了 fetchProxy 时，使用代理拉取订阅
-        let requestUrl = url;
-
         // 只有开启保护性缓存节点时才加时间戳绕过强缓存 (如 Cloudflare Edge Cache)
+        let directRequestUrl = url;
         if (enableNodeCache) {
             try {
-                const parsedUrl = new URL(requestUrl);
+                const parsedUrl = new URL(directRequestUrl);
                 parsedUrl.searchParams.set('_t', Date.now().toString());
-                requestUrl = parsedUrl.toString();
+                directRequestUrl = parsedUrl.toString();
             } catch (e) {
-                requestUrl += (requestUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
+                directRequestUrl += (directRequestUrl.includes('?') ? '&' : '?') + '_t=' + Date.now();
             }
         }
 
-        if (fetchProxy && typeof fetchProxy === 'string' && fetchProxy.trim()) {
-            requestUrl = buildFetchProxyUrl(fetchProxy, url, effectiveUserAgent);
-        }
+        const effectiveSub = {
+            ...(subscription || {}),
+            ...(fetchProxy && typeof fetchProxy === 'string' && fetchProxy.trim()
+                ? { fetchProxy: fetchProxy.trim() }
+                : {}),
+        };
 
-        // 使用统一的 Fetch 工具，复用重试逻辑
-        const response = await fetchWithRetry(requestUrl, {
-            headers: { 'User-Agent': effectiveUserAgent },
-            redirect: 'follow',
-            ...(skipCertVerify ? { cf: { insecureSkipVerify: true } } : {}),
+        const { response, nodes: extractedNodes } = await executeSmartSubscriptionFetch({
+            targetUrl: url,
+            directUrl: directRequestUrl,
+            primaryUa: effectiveUserAgent,
+            sub: effectiveSub,
+            config: settings,
+            doFetch: (reqUrl, headers) =>
+                fetchWithRetry(reqUrl, {
+                    headers,
+                    redirect: 'follow',
+                    ...(skipCertVerify ? { cf: { insecureSkipVerify: true } } : {}),
+                }),
+            extractNodes: (buffer) => {
+                const text = new TextDecoder('utf-8').decode(buffer);
+                let parsed = parseNodeList(text, { plusAsSpace });
+                if (parsed.length === 0) {
+                    const fallbackBase64 = encodeArrayBufferToBase64(buffer);
+                    const fallbackNodes = parseNodeList(fallbackBase64, { plusAsSpace });
+                    if (fallbackNodes.length > 0) {
+                        parsed = fallbackNodes;
+                    }
+                }
+                return parsed;
+            },
         });
 
         if (!response.ok) {
@@ -122,18 +143,7 @@ export async function fetchSubscriptionNodes(
             };
         }
 
-        const buffer = await response.arrayBuffer();
-        let text = new TextDecoder('utf-8').decode(buffer);
-
-        let parsedNodes = parseNodeList(text, { plusAsSpace });
-
-        if (parsedNodes.length === 0) {
-            const fallbackBase64 = encodeArrayBufferToBase64(buffer);
-            const fallbackNodes = parseNodeList(fallbackBase64, { plusAsSpace });
-            if (fallbackNodes.length > 0) {
-                parsedNodes = fallbackNodes;
-            }
-        }
+        let parsedNodes = extractedNodes;
 
         if (excludeRules && excludeRules.trim()) {
             parsedNodes = applyExcludeRulesToNodes(parsedNodes, excludeRules);
